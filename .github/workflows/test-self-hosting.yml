@@ -11,6 +11,8 @@ on:
       - "docker-compose.coolify.yml"
       - "apps/media-server/**"
       - "apps/web/Dockerfile"
+      - "scripts/setup-self-hosting.sh"
+      - "scripts/validate-self-hosting-secrets.sh"
       - ".github/workflows/test-self-hosting.yml"
   pull_request:
     paths:
@@ -18,6 +20,8 @@ on:
       - "docker-compose.coolify.yml"
       - "apps/media-server/**"
       - "apps/web/Dockerfile"
+      - "scripts/setup-self-hosting.sh"
+      - "scripts/validate-self-hosting-secrets.sh"
       - ".github/workflows/test-self-hosting.yml"
 
 jobs:
@@ -56,6 +60,16 @@ jobs:
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
+
+      - name: Configure self-hosting credentials
+        shell: bash
+        run: |
+          if docker compose config --quiet 2>/dev/null; then
+            echo "Compose accepted an unconfigured installation."
+            exit 1
+          fi
+          sh scripts/setup-self-hosting.sh
+          docker compose config --format json | jq -e '[.services[].ports[]?.host_ip] | length == 3 and all(. == "127.0.0.1")' > /dev/null
 
       - name: Start Cap with Docker Compose
         run: |
@@ -126,7 +140,7 @@ jobs:
       - name: Test database has tables
         run: |
           echo "Testing database..."
-          tables=$(docker exec cap-mysql mysql -ucap -pcap-local-pwd-123 cap -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='cap';" -s -N 2>/dev/null)
+          tables=$(docker exec cap-mysql sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql -u cap cap -e "$1" -s -N' sh "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='cap';")
           if [ "$tables" -gt 0 ]; then
             echo "✓ Database has $tables tables (migrations ran successfully)"
           else
