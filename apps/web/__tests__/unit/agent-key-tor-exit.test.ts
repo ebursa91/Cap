@@ -44,6 +44,10 @@ vi.mock("@cap/database", () => {
 	};
 });
 vi.mock("@cap/database/auth/session", () => ({
+	getBrowserCredentialSession: async () => ({
+		id: "user-1",
+		authSessionVersion: 0,
+	}),
 	getCurrentUser: async () => ({
 		id: "user-1",
 		email: "person@example.com",

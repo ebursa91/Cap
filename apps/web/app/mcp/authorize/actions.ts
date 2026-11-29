@@ -1,6 +1,6 @@
 "use server";
 
-import { getCurrentUser } from "@cap/database/auth/session";
+import { getBrowserCredentialSession } from "@cap/database/auth/session";
 import { redirect } from "next/navigation";
 import {
 	createMcpAuthorizationCode,
@@ -19,7 +19,7 @@ export async function authorizeMcpClient(formData: FormData) {
 	}
 	const request = await validateMcpAuthorizationRequest(params);
 	if (!request) throw new Error("Invalid authorization request");
-	const user = await getCurrentUser();
+	const user = await getBrowserCredentialSession();
 	if (!user) redirect("/login");
 	const decisions = formData.getAll("decision");
 	const approved = decisions.length === 1 && decisions[0] === "approve";

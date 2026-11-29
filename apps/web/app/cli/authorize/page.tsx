@@ -1,5 +1,8 @@
 import { db } from "@cap/database";
-import { getCurrentUser } from "@cap/database/auth/session";
+import {
+	getBrowserCredentialSession,
+	getCurrentUser,
+} from "@cap/database/auth/session";
 import { nanoId } from "@cap/database/helpers";
 import { agentApiAuthorizationCodes, users } from "@cap/database/schema";
 import { Logo } from "@cap/ui";
@@ -92,7 +95,7 @@ export default async function CliAuthorizePage(props: {
 			scope: formData.get("scope")?.toString(),
 		});
 		if (!submitted) throw new Error("Invalid authorization request");
-		const currentUser = await getCurrentUser();
+		const currentUser = await getBrowserCredentialSession();
 		if (!currentUser) {
 			redirect("/login");
 		}

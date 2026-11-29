@@ -12,6 +12,10 @@ vi.mock("@cap/database", () => ({ db: () => ({}) }));
 vi.mock("@cap/ui", () => ({ Logo: () => null }));
 vi.mock("@cap/database/auth/session", () => ({
 	getCurrentUser: async () => ({ id: "user-1", email: "owner@example.com" }),
+	getBrowserCredentialSession: async () => ({
+		id: "user-1",
+		authSessionVersion: 3,
+	}),
 }));
 vi.mock("next/navigation", () => ({
 	redirect: (url: string) => {

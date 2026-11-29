@@ -1,3 +1,4 @@
+import { getBrowserCredentialSession } from "@cap/database/auth/session";
 import { serverEnv } from "@cap/env";
 import {
 	CurrentUser,
@@ -272,9 +273,11 @@ export const ExtensionHttpLive = HttpApiBuilder.group(
 						const redirectUri = yield* validateExtensionRedirectUri(
 							payload.redirectUri,
 						);
-						const currentUser = yield* getCurrentUser;
+						const session = yield* Effect.tryPromise(
+							getBrowserCredentialSession,
+						);
 
-						if (Option.isNone(currentUser)) {
+						if (!session) {
 							// The session expired between rendering the consent page
 							// and approving it; restart the flow at the consent page.
 							return redirectToLogin(
@@ -286,18 +289,22 @@ export const ExtensionHttpLive = HttpApiBuilder.group(
 						}
 
 						const authApiKey = yield* extensions.mintAuthKey(
-							currentUser.value.id,
+							session.id,
+							session.authSessionVersion,
 						);
 
 						return redirectWithAuthKey({
 							redirectUri,
 							authApiKey,
-							userId: currentUser.value.id,
+							userId: session.id,
 							state: payload.state,
 						});
 					}).pipe(
 						Effect.catchTag("AuthKeyMintRateLimited", () =>
 							Effect.fail(new HttpApiError.BadRequest()),
+						),
+						Effect.catchTag("AuthKeySessionExpired", () =>
+							Effect.succeed(HttpServerResponse.empty({ status: 401 })),
 						),
 						Effect.catchTag("UnknownException", () =>
 							Effect.fail(new Http.InternalServerError({ cause: "unknown" })),
