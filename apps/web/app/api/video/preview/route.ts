@@ -10,6 +10,13 @@ export const maxDuration = 120;
 
 const PREVIEW_GIF_EXPIRES_SECONDS = 60 * 60;
 
+function redirectWithoutCaching(url: string | URL) {
+	return NextResponse.redirect(url, {
+		status: 302,
+		headers: { "Cache-Control": "private, no-store, max-age=0" },
+	});
+}
+
 function getPreviewGifKey(ownerId: string, videoId: string) {
 	return `${ownerId}/${videoId}/preview/animated-preview.gif`;
 }
@@ -21,9 +28,7 @@ function getFallbackResponse(request: NextRequest, videoId: string) {
 
 	const fallbackUrl = new URL("/api/video/og", request.url);
 	fallbackUrl.searchParams.set("videoId", videoId);
-	const response = NextResponse.redirect(fallbackUrl, 302);
-	response.headers.set("Cache-Control", "private, no-store, max-age=0");
-	return response;
+	return redirectWithoutCaching(fallbackUrl);
 }
 
 export async function GET(request: NextRequest) {
@@ -70,9 +75,7 @@ export async function GET(request: NextRequest) {
 		return getFallbackResponse(request, rawVideoId);
 	}
 
-	const response = NextResponse.redirect(previewUrl, 302);
-	response.headers.set("Cache-Control", "public, max-age=300");
-	return response;
+	return redirectWithoutCaching(previewUrl);
 }
 
 export const HEAD = GET;

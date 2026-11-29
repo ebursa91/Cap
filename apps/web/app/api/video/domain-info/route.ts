@@ -1,35 +1,43 @@
 import { db } from "@cap/database";
-import { organizations, sharedVideos, videos } from "@cap/database/schema";
+import { organizations, sharedVideos } from "@cap/database/schema";
+import { provideOptionalAuth, Videos } from "@cap/web-backend";
 import { Video } from "@cap/web-domain";
 import { eq } from "drizzle-orm";
+import { Effect, Option } from "effect";
 import type { NextRequest } from "next/server";
+import { runPromise } from "@/lib/server";
+
+const privateHeaders = { "Cache-Control": "private, no-store" };
 
 export async function GET(request: NextRequest) {
 	const { searchParams } = request.nextUrl;
 	const videoId = searchParams.get("videoId");
 
 	if (!videoId) {
-		return Response.json({ error: "Video ID is required" }, { status: 400 });
+		return Response.json(
+			{ error: "Video ID is required" },
+			{ status: 400, headers: privateHeaders },
+		);
 	}
 
 	try {
-		// First, get the video to find the owner or shared space
-		const [video] = await db()
-			.select({
-				id: videos.id,
-				ownerId: videos.ownerId,
-			})
-			.from(videos)
-			.where(eq(videos.id, Video.VideoId.make(videoId)))
-			.limit(1);
-
-		if (!video) {
-			return Response.json({ error: "Video not found" }, { status: 404 });
+		const viewableVideo = await Effect.flatMap(Videos, (videos) =>
+			videos.getByIdForViewing(Video.VideoId.make(videoId)),
+		).pipe(
+			Effect.catchTag("PolicyDenied", () => Effect.succeed(Option.none())),
+			Effect.catchTag("VerifyVideoPasswordError", () =>
+				Effect.succeed(Option.none()),
+			),
+			provideOptionalAuth,
+			runPromise,
+		);
+		if (Option.isNone(viewableVideo)) {
+			return Response.json(
+				{ error: "Video not found" },
+				{ status: 404, headers: privateHeaders },
+			);
 		}
-
-		if (!video.ownerId) {
-			return Response.json({ error: "Invalid video data" }, { status: 500 });
-		}
+		const [video] = viewableVideo.value;
 
 		// Check if the video is shared with a space
 		const sharedVideo = await db()
@@ -37,7 +45,7 @@ export async function GET(request: NextRequest) {
 				organizationId: sharedVideos.organizationId,
 			})
 			.from(sharedVideos)
-			.where(eq(sharedVideos.videoId, Video.VideoId.make(videoId)))
+			.where(eq(sharedVideos.videoId, video.id))
 			.limit(1);
 
 		let organizationId = null;
@@ -64,10 +72,13 @@ export async function GET(request: NextRequest) {
 				organization[0] &&
 				organization[0].customDomain
 			) {
-				return Response.json({
-					customDomain: organization[0].customDomain,
-					domainVerified: organization[0].domainVerified || false,
-				});
+				return Response.json(
+					{
+						customDomain: organization[0].customDomain,
+						domainVerified: organization[0].domainVerified || false,
+					},
+					{ headers: privateHeaders },
+				);
 			}
 		}
 
@@ -85,18 +96,24 @@ export async function GET(request: NextRequest) {
 			ownerOrganizations[0] &&
 			ownerOrganizations[0].customDomain
 		) {
-			return Response.json({
-				customDomain: ownerOrganizations[0].customDomain,
-				domainVerified: ownerOrganizations[0].domainVerified || false,
-			});
+			return Response.json(
+				{
+					customDomain: ownerOrganizations[0].customDomain,
+					domainVerified: ownerOrganizations[0].domainVerified || false,
+				},
+				{ headers: privateHeaders },
+			);
 		}
 
-		return Response.json({
-			customDomain: null,
-			domainVerified: false,
-		});
+		return Response.json(
+			{ customDomain: null, domainVerified: false },
+			{ headers: privateHeaders },
+		);
 	} catch (error) {
 		console.error("Error fetching domain info:", error);
-		return Response.json({ error: "Internal server error" }, { status: 500 });
+		return Response.json(
+			{ error: "Internal server error" },
+			{ status: 500, headers: privateHeaders },
+		);
 	}
 }
